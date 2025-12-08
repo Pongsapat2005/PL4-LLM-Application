@@ -15,12 +15,12 @@ genai.configure(api_key=gemini_key)
 
 gemini = genai.GenerativeModel(
     model_name="gemini-1.5-flash",
-    safety_settings={
-        "HARASSMENT": "BLOCK_NONE",
-        "HATE_SPEECH": "BLOCK_NONE",
-        "SEXUAL": "BLOCK_NONE",
-        "DANGEROUS": "BLOCK_NONE",
-    }
+    safety_settings=[
+        {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+        {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
+        {"category": "HARM_CATEGORY_SEXUAL", "threshold": "BLOCK_NONE"},
+        {"category": "HARM_CATEGORY_DANGEROUS", "threshold": "BLOCK_NONE"},
+    ]
 )
 
 # -------------------- UI --------------------
@@ -41,7 +41,6 @@ if uploaded:
         st.stop()
 
     text = "\n".join(df_input["text"].astype(str))
-
 
 # -------------------- MAIN PROCESS --------------------
 if st.button("Analyze"):
@@ -67,7 +66,7 @@ TEXT:
 """
 
         result_diff = gemini.generate_content(prompt_difficulty)
-        difficulty_report = result_diff.text
+        difficulty_report = result_diff.text or result_diff.candidates[0].content.parts[0].text
 
         # ---------- Gemini: Vocabulary Extraction (CSV format) ----------
         prompt_vocab = f"""
@@ -88,9 +87,8 @@ TEXT:
 """
 
         result_vocab = gemini.generate_content(prompt_vocab)
-        csv_text = result_vocab.text
+        csv_text = result_vocab.text or result_vocab.candidates[0].content.parts[0].text
 
-        # แปลง CSV → DataFrame
         vocab_df = pd.read_csv(io.StringIO(csv_text))
 
         # -------------------- Output --------------------
@@ -106,4 +104,3 @@ TEXT:
             file_name="vocab_list.csv",
             mime="text/csv"
         )
-
