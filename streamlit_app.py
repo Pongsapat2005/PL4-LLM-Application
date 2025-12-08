@@ -1,27 +1,31 @@
 import streamlit as st
 import pandas as pd
-from openai import OpenAI
 import google.generativeai as genai
 import io
 
 # -------------------- Sidebar --------------------
-st.sidebar.title("🔑 API Keys")
-openai_key = st.sidebar.text_input("OpenAI API Key", type="password")
+st.sidebar.title("🔑 API Key")
 gemini_key = st.sidebar.text_input("Google Gemini API Key", type="password")
 
-if not openai_key or not gemini_key:
-    st.warning("กรุณาใส่ API key ให้ครบ")
+if not gemini_key:
+    st.warning("กรุณาใส่ Gemini API Key ก่อนใช้งาน")
     st.stop()
 
-client = OpenAI(api_key=openai_key)
 genai.configure(api_key=gemini_key)
 
-# โมเดลใหม่ของ Gemini
-gemini = genai.GenerativeModel(model_name="gemini-1.5-flash")
+gemini = genai.GenerativeModel(
+    model_name="gemini-1.5-flash",
+    safety_settings={
+        "HARASSMENT": "BLOCK_NONE",
+        "HATE_SPEECH": "BLOCK_NONE",
+        "SEXUAL": "BLOCK_NONE",
+        "DANGEROUS": "BLOCK_NONE",
+    }
+)
 
 # -------------------- UI --------------------
-st.title("📘 Text Difficulty Analyzer + Vocabulary Builder")
-st.write("วิเคราะห์ระดับความยากของข้อความภาษาอังกฤษ + สร้างตารางคำศัพท์")
+st.title("📘 Text Difficulty Analyzer + Vocabulary Builder (Gemini Only)")
+st.write("วิเคราะห์ระดับความยากของข้อความ + สร้างตารางคำศัพท์ยาก (ใช้ Gemini เพียงอย่างเดียว)")
 
 text = st.text_area("ใส่ข้อความภาษาอังกฤษ", height=200)
 uploaded = st.file_uploader("หรืออัปโหลด CSV/XLSX (ต้องมีคอลัมน์ text)", ["csv", "xlsx"])
@@ -38,58 +42,66 @@ if uploaded:
 
     text = "\n".join(df_input["text"].astype(str))
 
+
 # -------------------- MAIN PROCESS --------------------
 if st.button("Analyze"):
     if not text.strip():
         st.error("กรุณาใส่ข้อความก่อนวิเคราะห์")
         st.stop()
 
-    with st.spinner("กำลังประมวลผล…"):
+    with st.spinner("กำลังประมวลผลด้วย Gemini…"):
 
-        # ---------- Gemini: Difficulty ----------
-        prompt_gemini = f"""
-Analyze the following English text.
+        # ---------- Gemini: Difficulty Analysis ----------
+        prompt_difficulty = f"""
+You are an expert in applied linguistics.
 
-1. Split into sentences.
-2. Assign CEFR levels A1–C2.
-3. Explain difficulty for each sentence.
-4. Give an overall CEFR difficulty.
+Analyze the following English text:
+
+1. Split the text into sentences.
+2. Assign CEFR levels (A1–C2) for each sentence.
+3. Explain why each sentence is easy or difficult.
+4. Provide an overall CEFR score for the whole passage.
 
 TEXT:
 {text}
 """
-        gem_result = gemini.generate_content(prompt_gemini)
-        difficulty_report = gem_result.text
 
-        # ---------- OpenAI: Vocabulary ----------
-        prompt_openai = f"""
-Extract the 15 most difficult vocabulary items from the text.
+        result_diff = gemini.generate_content(prompt_difficulty)
+        difficulty_report = result_diff.text
 
-Return STRICTLY in CSV:
+        # ---------- Gemini: Vocabulary Extraction (CSV format) ----------
+        prompt_vocab = f"""
+Extract the 15 most difficult vocabulary items from the following text.
 
+For each item output:
+- word
+- part of speech
+- Thai meaning
+- English example sentence
+- CEFR difficulty (A2–C2)
+
+Return the output STRICTLY in CSV format with header:
 word,pos,meaning,example,difficulty
 
 TEXT:
 {text}
 """
 
-        completion = client.responses.create(
-            model="gpt-4o-mini",
-            input=prompt_openai
-        )
+        result_vocab = gemini.generate_content(prompt_vocab)
+        csv_text = result_vocab.text
 
-        csv_result = completion.output_text
-        vocab_df = pd.read_csv(io.StringIO(csv_result))
+        # แปลง CSV → DataFrame
+        vocab_df = pd.read_csv(io.StringIO(csv_text))
 
-        # ---------- Output ----------
-        st.subheader("🔎 Text Difficulty (Gemini)")
+        # -------------------- Output --------------------
+        st.subheader("🔎 Text Difficulty Analysis")
         st.write(difficulty_report)
 
-        st.subheader("📚 Vocabulary List (OpenAI)")
+        st.subheader("📚 Vocabulary List (15 Difficult Words)")
         st.dataframe(vocab_df)
 
         st.download_button(
-            "Download CSV",
+            "Download Vocabulary CSV",
             data=vocab_df.to_csv(index=False),
             file_name="vocab_list.csv",
             mime="text/csv"
