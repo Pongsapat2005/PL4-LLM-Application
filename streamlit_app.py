@@ -106,3 +106,4 @@ TEXT:
             file_name="vocab_list.csv",
             mime="text/csv"
         )
+
