@@ -16,16 +16,8 @@ if not openai_key or not gemini_key:
 client = OpenAI(api_key=openai_key)
 genai.configure(api_key=gemini_key)
 
-# ใช้โมเดลที่ปลอดภัยและเข้าถึงได้เสมอ
-gemini = genai.GenerativeModel(
-    model_name="gemini-pro",
-    safety_settings={
-        "HARASSMENT": "BLOCK_NONE",
-        "HATE_SPEECH": "BLOCK_NONE",
-        "SEXUAL": "BLOCK_NONE",
-        "DANGEROUS": "BLOCK_NONE"
-    }
-)
+# โมเดลใหม่ของ Gemini
+gemini = genai.GenerativeModel(model_name="gemini-1.5-flash")
 
 # -------------------- UI --------------------
 st.title("📘 Text Difficulty Analyzer + Vocabulary Builder")
@@ -45,7 +37,6 @@ if uploaded:
         st.stop()
 
     text = "\n".join(df_input["text"].astype(str))
-
 
 # -------------------- MAIN PROCESS --------------------
 if st.button("Analyze"):
@@ -67,7 +58,6 @@ Analyze the following English text.
 TEXT:
 {text}
 """
-
         gem_result = gemini.generate_content(prompt_gemini)
         difficulty_report = gem_result.text
 
@@ -83,12 +73,12 @@ TEXT:
 {text}
 """
 
-        completion = client.chat.completions.create(
+        completion = client.responses.create(
             model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt_openai}]
+            input=prompt_openai
         )
 
-        csv_result = completion.choices[0].message.content
+        csv_result = completion.output_text
         vocab_df = pd.read_csv(io.StringIO(csv_result))
 
         # ---------- Output ----------
